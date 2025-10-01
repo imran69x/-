@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>ইব্রাহিম মৎস্য আড়ৎ</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  body{ font-family: "Segoe UI", Arial, sans-serif; margin:0; padding:20px; 
+        background:linear-gradient(135deg,#f0f9ff,#cbebff,#e6ffe6); color:#222; }
+  header{ display:flex; align-items:center; justify-content:space-between; margin-bottom:16px;}
+  h1{ font-size:22px; margin:0; font-weight:700; color:#044; }
+  .tabs{ display:flex; gap:10px; }
+  .tab{ padding:8px 16px; border-radius:20px; background:#fff; cursor:pointer;
+        box-shadow:0 2px 5px rgba(0,0,0,0.1); transition:all 0.2s; font-weight:600; }
+  .tab.active{ background:linear-gradient(90deg,#06b,#0b8); color:#fff; }
+  .container{ display:grid; grid-template-columns: 1fr; gap:16px; }
+  .card{ background:#fff; padding:18px; border-radius:14px; 
+         box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+  label{ display:block; font-weight:600; margin-bottom:6px; color:#333; }
+  input[type="text"], input[type="number"]{ width:100%; padding:8px; border-radius:8px;
+        border:1px solid #ccc; box-sizing:border-box; font-size:14px; }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; }
+  .col{ flex:1; }
+  button.primary{ background:linear-gradient(90deg,#06b,#0b8); color:#fff; padding:8px 14px;
+        border:none; border-radius:8px; cursor:pointer; font-weight:600; }
+  .muted{ color:#555; font-size:13px; }
+  .name-block{ margin-top:14px; border:1px solid #ddd; border-radius:10px; overflow:hidden; }
+  .name-header{ padding:10px 14px; font-weight:600; display:flex; justify-content:space-between; align-items:center; }
+  .badge{ padding:3px 8px; border-radius:12px; font-size:12px; font-weight:bold; }
+  .unpaid{ background:#fdecea; color:#a00; }
+  .paid{ background:#e6f4ea; color:#060; }
+  table{ width:100%; border-collapse:collapse; margin-top:6px; }
+  th, td{ padding:8px; border:1px solid #eee; text-align:center; font-size:14px; }
+  table tbody tr:nth-child(odd){ background:#fafafa; }
+  table tbody tr:hover{ background:#f1faff; }
+  .summary-line{ padding:8px 12px; font-size:13px; background:#f9f9f9; font-weight:600; }
+  .edit-btn{ cursor:pointer; color:#06b; font-weight:600; }
+  .update-btn{ cursor:pointer; background:#0b8; color:#fff; border:none; padding:4px 8px; border-radius:6px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>ইব্রাহিম মৎস্য আড়ৎ</h1>
+    <div class="muted">আজকের তারিখ: <span id="todayDisplay"></span></div>
+  </div>
+  <div class="tabs">
+    <div class="tab active" id="tabEntry">Entry</div>
+    <div class="tab" id="tabAdmin">Admin</div>
+  </div>
+</header>
+
+<main class="container">
+  <section class="card" id="entrySection">
+    <h2 style="margin-top:0">নতুন এন্ট্রি যোগ করুন</h2>
+    <div class="row">
+      <div class="col" style="flex:1 1 100%">
+        <label>নাম</label>
+        <input type="text" id="nameInput" placeholder="নাম লিখুন (যেমন: রফিক)">
+      </div>
+    </div>
+    <div class="row">
+      <div style="width:120px">
+        <label>কেজি</label>
+        <input type="number" id="kgInput" min="0" value="0">
+      </div>
+      <div style="width:120px">
+        <label>গ্রাম</label>
+        <input type="number" id="gramInput" min="0" value="0">
+      </div>
+      <div style="width:160px">
+        <label>দর (প্রতি কেজি)</label>
+        <input type="number" id="rateInput" min="0" value="0">
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px;">
+      <div class="col">
+        <label>নোট (ডিফল্ট আজকের তারিখ)</label>
+        <input type="text" id="noteInput">
+      </div>
+    </div>
+    <div style="margin-top:12px; display:flex; gap:8px; align-items:center;">
+      <button class="primary" onclick="addEntry()">➕ যোগ করুন</button>
+      <button onclick="downloadPDF()" class="primary">⬇️ সব এন্ট্রি PDF Download</button>
+    </div>
+    <div id="todayEntries" style="margin-top:16px"></div>
+  </section>
+
+  <section class="card" id="adminSection" style="display:none;">
+    <h2 style="margin-top:0">হিসাব — দিনভিত্তিক</h2>
+    <div id="datesContainer"></div>
+  </section>
+</main>
+
+<script>
+function getTodayKey(d){ const dt = d? new Date(d): new Date(); return dt.toISOString().split('T')[0]; }
+function loadAll(){ return JSON.parse(localStorage.getItem('dailyData')||'{}'); }
+function saveAll(data){ localStorage.setItem('dailyData',JSON.stringify(data)); }
+document.getElementById('todayDisplay').textContent = new Date().toLocaleDateString('bn-BD');
+document.getElementById('noteInput').value = getTodayKey();
+
+document.getElementById('tabEntry').onclick = ()=>setTab('entry');
+document.getElementById('tabAdmin').onclick = ()=>setTab('admin');
+function setTab(t){
+  document.getElementById('tabEntry').classList.toggle('active',t==='entry');
+  document.getElementById('tabAdmin').classList.toggle('active',t==='admin');
+  document.getElementById('entrySection').style.display = t==='entry'?'':'none';
+  document.getElementById('adminSection').style.display = t==='admin'?'':'none';
+  if(t==='entry') renderTodayEntries(); else renderAdmin();
+}
+
+function addEntry(){
+  const name=document.getElementById('nameInput').value.trim();
+  const kg=parseFloat(document.getElementById('kgInput').value)||0;
+  const gram=parseFloat(document.getElementById('gramInput').value)||0;
+  const rate=parseFloat(document.getElementById('rateInput').value)||0;
+  const note=document.getElementById('noteInput').value.trim();
+  if(!name) return alert('নাম লিখুন');
+  const totalKg=(kg*1000+gram)/1000;
+  const price=+(totalKg*rate).toFixed(2);
+  const key=getTodayKey();
+  const all=loadAll();
+  if(!all[key]) all[key]={entries:[],payments:{}};
+  all[key].entries.push({name,kg,gram,rate,note,price});
+  saveAll(all);
+  renderTodayEntries();
+}
+
+function renderTodayEntries(){
+  const key=getTodayKey();
+  const all=loadAll();
+  const data=all[key]||{entries:[],payments:{}};
+  const cont=document.getElementById('todayEntries');
+  cont.innerHTML='';
+
+  const title = document.createElement('h2');
+  title.style.textAlign = 'center';
+  title.textContent = 'আজকের তারিখ: ' + key;
+  cont.appendChild(title);
+
+  if(data.entries.length===0){
+    cont.innerHTML += '<div class="muted">আজ কোনো এন্ট্রি নেই</div>';
+    return;
+  }
+
+  const grouped = {};
+  data.entries.forEach((e,idx) => { 
+    if(!grouped[e.name]) grouped[e.name]=[];
+    grouped[e.name].push({...e, idx}); 
+  });
+
+  let totalAll = 0;
+  let totalPaid = 0;
+
+  Object.keys(grouped).forEach(name => {
+    const total = grouped[name].reduce((s,x)=>s+x.price,0);
+    const paid = data.payments[name]||0;
+    const due = total - paid;
+    totalAll += total;
+    totalPaid += paid;
+
+    const block = document.createElement('div');
+    block.className = 'name-block';
+    const header = document.createElement('div');
+    header.className = 'name-header';
+    header.innerHTML = `<span>${name}</span>
+      <span>
+        <button class="btn-icon" onclick="printEntry('${key}','${name}')">🖨️ Print</button>
+        <span class="badge ${due>0?'unpaid':'paid'}">${due>0?('বাকি '+due+'৳'):'পরিশোধিত'}</span>
+      </span>`;
+    block.appendChild(header);
+
+    let table = '<table><thead><tr><th>কেজি</th><th>গ্রাম</th><th>দর</th><th>দাম</th><th>নোট</th><th>Action</th></tr></thead><tbody>';
+    grouped[name].forEach(e => {
+      table += `<tr id="row_${key}_${e.idx}">
+        <td>${e.kg}</td><td>${e.gram}</td><td>${e.rate}</td><td>${e.price.toFixed(2)}</td><td>${e.note||''}</td>
+        <td><span class="edit-btn" onclick="editEntry('${key}',${e.idx})">✏️ Edit</span></td></tr>`;
+    });
+    table += '</tbody></table>';
+    const summary = `<div class="summary-line">মোট: ${total.toFixed(2)}৳ • জমা: ${paid.toFixed(2)}৳ • বাকি: ${due.toFixed(2)}৳</div>`;
+    block.innerHTML += table + summary;
+    cont.appendChild(block);
+  });
+
+  const totalDue = totalAll - totalPaid;
+  const footer = document.createElement('div');
+  footer.className = 'summary-line';
+  footer.style.background='#ddeeff';
+  footer.style.fontSize='15px';
+  footer.style.textAlign='center';
+  footer.style.marginTop='12px';
+  footer.innerHTML = `আজকের মোট বিক্রি: ${totalAll.toFixed(2)}৳ • মোট জমা: ${totalPaid.toFixed(2)}৳ • মোট বাকি: ${totalDue.toFixed(2)}৳`;
+  cont.appendChild(footer);
+}
+
+function editEntry(date, idx){
+  const all = loadAll();
+  const entry = all[date].entries[idx];
+  if(!entry) return;
+
+  const row = document.getElementById(`row_${date}_${idx}`);
+  row.innerHTML = `
+    <td><input type="number" id="editKg_${idx}" value="${entry.kg}" style="width:70px"></td>
+    <td><input type="number" id="editGram_${idx}" value="${entry.gram}" style="width:70px"></td>
+    <td><input type="number" id="editRate_${idx}" value="${entry.rate}" style="width:70px"></td>
+    <td>${entry.price.toFixed(2)}</td>
+    <td><input type="text" id="editNote_${idx}" value="${entry.note||''}" style="width:100px"></td>
+    <td><button class="update-btn" onclick="updateEntry('${date}',${idx})">✔️ Update</button></td>`;
+}
+
+function updateEntry(date, idx){
+  const all = loadAll();
+  const e = all[date].entries[idx];
+  if(!e) return;
+
+  const kg = parseFloat(document.getElementById(`editKg_${idx}`).value)||0;
+  const gram = parseFloat(document.getElementById(`editGram_${idx}`).value)||0;
+  const rate = parseFloat(document.getElementById(`editRate_${idx}`).value)||0;
+  const note = document.getElementById(`editNote_${idx}`).value.trim();
+
+  const totalKg=(kg*1000+gram)/1000;
+  const price=+(totalKg*rate).toFixed(2);
+
+  all[date].entries[idx] = { ...e, kg, gram, rate, note, price };
+  saveAll(all);
+  renderTodayEntries();
+}
+
+function renderAdmin(){
+  const cont=document.getElementById('datesContainer');
+  cont.innerHTML='';
+  const all=loadAll();
+  const dates=Object.keys(all).sort((a,b)=>b.localeCompare(a));
+  if(dates.length===0){
+    cont.innerHTML = '<div class="muted">কোনো ডাটা নেই</div>';
+    return;
+  }
+  dates.forEach(date => {
+    const data = all[date];
+    const dateBlock = document.createElement('div');
+    dateBlock.className = 'date-block';
+    const head = document.createElement('div');
+    head.className = 'date-header';
+    head.innerHTML = `<span>${date}</span><span>এন্ট্রি: ${data.entries.length}</span>`;
+    dateBlock.appendChild(head);
+
+    const grouped = {};
+    data.entries.forEach(e => { if(!grouped[e.name]) grouped[e.name]=[]; grouped[e.name].push(e); });
+
+    Object.keys(grouped).forEach(name => {
+      const total = grouped[name].reduce((s,x)=>s+x.price,0);
+      const paid = data.payments[name]||0;
+      const due = total - paid;
+
+      const block = document.createElement('div');
+      block.className = 'name-block';
+      const header = document.createElement('div');
+      header.className = 'name-header';
+      header.innerHTML = `<span>${name}</span><span class="badge ${due>0?'unpaid':'paid'}">${due>0?('বাকি '+due+'৳'):'পরিশোধিত'}</span>`;
+      block.appendChild(header);
+
+      let table = '<table><thead><tr><th>কেজি</th><th>গ্রাম</th><th>দর</th><th>দাম</th><th>নোট</th></tr></thead><tbody>';
+      grouped[name].forEach(e => {
+        table += `<tr><td>${e.kg}</td><td>${e.gram}</td><td>${e.rate}</td><td>${e.price.toFixed(2)}</td><td>${e.note||''}</td></tr>`;
+      });
+      table += '</tbody></table>';
+      block.innerHTML += table;
+      const summary = document.createElement('div');
+      summary.className = 'summary-line';
+      summary.innerHTML = `মোট: ${total.toFixed(2)}৳ • জমা: ${paid.toFixed(2)}৳ • বাকি: ${due.toFixed(2)}৳`;
+      block.appendChild(summary);
+
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      let delBtnClass = due>0? "btn-icon btn-del disabled" : "btn-icon btn-del";
+      let delBtnAttr = due>0? "disabled" : "";
+      actions.innerHTML = `<input type="number" id="pay_${date}_${name}" placeholder="টাকা">
+        <button class="btn-icon btn-pay" onclick="addPayment('${date}','${name}')">💰 জমা</button>
+        <button class="${delBtnClass}" ${delBtnAttr} onclick="deleteName('${date}','${name}')">❌ ডিলিট</button>`;
+      block.appendChild(actions);
+
+      dateBlock.appendChild(block);
+    });
+
+    cont.appendChild(dateBlock);
+  });
+}
+
+function addPayment(date,name){
+  const el = document.getElementById(`pay_${date}_${name}`);
+  const amt = parseFloat(el.value)||0;
+  if(amt <= 0) return alert('ধনাত্মক সংখ্যা দিন');
+  const all = loadAll();
+  if(!all[date].payments) all[date].payments = {};
+  all[date].payments[name] = (all[date].payments[name]||0) + amt;
+  saveAll(all);
+  renderAdmin();
+  renderTodayEntries();
+}
+
+function deleteName(date,name){
+  const all = loadAll();
+  const total = all[date].entries.filter(e=>e.name===name).reduce((s,x)=>s+x.price,0);
+  const paid = all[date].payments[name]||0;
+  const due = total - paid;
+  if(due > 0){
+    alert("বাকি আছে, তাই ডিলিট করা যাবে না");
+    return;
+  }
+  if(!confirm(`${date} থেকে ${name} এর সব এন্ট্রি মুছতে চান?`)) return;
+  all[date].entries = all[date].entries.filter(e=>e.name!==name);
+  delete all[date].payments[name];
+  if(all[date].entries.length === 0) delete all[date];
+  saveAll(all);
+  renderAdmin();
+  renderTodayEntries();
+}
+
+function downloadPDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+  const all = loadAll();
+  const dates = Object.keys(all).sort((a,b)=>b.localeCompare(a));
+  let y = 10;
+  doc.setFontSize(14);
+  doc.text("ইব্রাহিম মৎস্য আড়ৎ - হিসাব রিপোর্ট", 10, y);
+  y += 8;
+  dates.forEach(date => {
+    const data = all[date];
+    doc.setFontSize(12);
+    doc.text("তারিখ: " + date, 10, y);
+    y += 6;
+    const grouped = {};
+    data.entries.forEach(e => {
+      if(!grouped[e.name]) grouped[e.name] = [];
+      grouped[e.name].push(e);
+    });
+    Object.keys(grouped).forEach(name => {
+      const total = grouped[name].reduce((s,x)=>s+x.price,0);
+      const paid = data.payments[name] || 0;
+      const due = total - paid;
+      doc.text("নাম: " + name + ` (মোট:${total} জমা:${paid} বাকি:${due})`, 12, y);
+      y += 6;
+      grouped[name].forEach(e => {
+        doc.setFontSize(10);
+        doc.text(`  ${e.kg}kg ${e.gram}g @${e.rate} = ${e.price} (নোট:${e.note})`, 14, y);
+        y += 5;
+        if(y > 280){
+          doc.addPage();
+          y = 10;
+        }
+      });
+      y += 4;
+      doc.setFontSize(12);
+    });
+    y += 6;
+    if(y > 280){
+      doc.addPage();
+      y = 10;
+    }
+  });
+  doc.save("ibrahim_motsyo_report.pdf");
+}
+
+function printEntry(date,name){
+  const all = loadAll();
+  const data = all[date];
+  if(!data) return;
+  const entries = data.entries.filter(e=>e.name===name);
+  if(entries.length === 0) return;
+  const total = entries.reduce((s,x)=>s + x.price, 0);
+  const paid = data.payments[name] || 0;
+  const due = total - paid;
+
+  const printDiv = document.createElement('div');
+  printDiv.className = 'print-area';
+  const headerHtml = `<div style="text-align:center;font-family:inherit;">
+      <h2 style="margin:0">ইব্রাহিম মৎস্য আড়ৎ</h2>
+      <div>মোবাইলঃ ০১৭০৬৩৩৮১৮১</div><hr></div>`;
+  let html = headerHtml + `<h3>তারিখ: ${date}</h3><h3>নাম: ${name}</h3>`;
+  html += `<table style="width:100%;border-collapse:collapse;" border="1">
+    <thead><tr><th>কেজি</th><th>গ্রাম</th><th>দর</th><th>দাম</th><th>নোট</th></tr></thead><tbody>`;
+  entries.forEach(e=>{
+    html += `<tr><td style="padding:6px;text-align:center">${e.kg}</td>
+             <td style="padding:6px;text-align:center">${e.gram}</td>
+             <td style="padding:6px;text-align:center">${e.rate}</td>
+             <td style="padding:6px;text-align:center">${e.price.toFixed(2)}</td>
+             <td style="padding:6px;text-align:center">${e.note||''}</td></tr>`;
+  });
+  html += `</tbody></table>
+    <div style="margin-top:8px;font-weight:700">
+      মোট: ${total.toFixed(2)}৳ • জমা: ${paid.toFixed(2)}৳ • বাকি: ${due.toFixed(2)}৳
+    </div>`;
+  printDiv.innerHTML = html;
+  document.body.appendChild(printDiv);
+  setTimeout(()=>{
+    window.print();
+    document.body.removeChild(printDiv);
+  }, 300);
+}
+
+renderTodayEntries();
+</script>
+</body>
+</html>
